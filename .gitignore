@@ -1,0 +1,49 @@
+.claude/*
+
+# Agent skill files
+!.claude/skills/
+.claude/skills/*
+!.claude/skills/company_data/
+!.claude/skills/company_data/**
+!.claude/skills/country_info/
+!.claude/skills/country_info/**
+.vscode
+
+# Python virtual environment
+.venv/
+venv/
+
+# Python bytecode
+__pycache__/
+*.pyc
+*.pyo
+
+# Build artifacts
+dist/
+build/
+*.egg-info/
+
+# uv cache
+.uv/
+
+# Temporary output files
+tmp/
+*.tmp
+
+# Test coverage
+.coverage
+htmlcov/
+
+# OS files
+.DS_Store
+Thumbs.db
+
+# Editor files
+*.swp
+.idea/
+
+# MS365 MCP server
+ms365
+
+# EODHD MCP server
+eodhd-mcp-server

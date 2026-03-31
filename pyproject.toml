@@ -1,0 +1,75 @@
+[project]
+name = "customer-deep-research"
+version = "0.1.0"
+description = "AI-powered customer research agent using Claude Agent SDK and MS365"
+requires-python = ">=3.12,<3.13"
+dependencies = [
+    "anthropic",
+    "chainlit>=2.10.0",
+    "claude-agent-sdk",
+    "fastmcp>=2.0.0",
+    "pydantic>=2.0",
+    "msal",
+    "requests",
+    "python-dotenv",
+    "pymssql>=2.2.0",
+    "weasyprint>=62.0",
+    "markdown>=3.6",
+]
+
+[project.optional-dependencies]
+dev = [
+    "pytest",
+    "pytest-asyncio",
+    "ruff",
+    "black",
+    "pre-commit",
+]
+
+[tool.ruff]
+line-length = 88
+exclude = [
+    ".venv",
+    "__pycache__",
+    "specs/",
+    ".specify/",
+    ".claude/skills/",
+]
+
+[tool.ruff.lint]
+select = ["E", "F", "I", "W"]
+ignore = []
+
+[tool.black]
+line-length = 88
+target-version = ["py312"]
+exclude = '''
+/(
+    \.venv
+  | __pycache__
+  | specs
+  | \.specify
+  | \.claude/skills
+)/
+'''
+
+[tool.pytest.ini_options]
+asyncio_mode = "auto"
+asyncio_default_fixture_loop_scope = "session"
+testpaths = ["tests"]
+markers = [
+    "llm: marks tests that make real Claude API calls (deselect with '-m not llm')",
+    "ms365: marks tests that make real MS365 API calls (deselect with '-m not ms365')",
+    "asyncio: marks tests requiring async execution",
+    "performance: marks tests with latency assertions (tracked separately)",
+    "playwright: marks tests that require a running Chainlit server and browser automation",
+]
+
+[dependency-groups]
+dev = [
+    "playwright>=1.58.0",
+    "pre-commit>=4.0.0",
+    "pytest>=9.0.2",
+    "pytest-asyncio>=1.3.0",
+    "pytest-claude-agent-sdk>=0.1.1",
+]
