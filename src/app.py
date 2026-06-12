@@ -9,15 +9,16 @@ Session history is managed by the Agent SDK resume= mechanism.
 
 import asyncio
 import logging
+import os
 import re
 from pathlib import Path
 
 import anthropic
 import chainlit as cl
+import claude_agent_sdk
 from claude_agent_sdk import (
     AssistantMessage,
     ClaudeAgentOptions,
-    ClaudeSDKClient,
     ResultMessage,
     SystemMessage,
     UserMessage,
@@ -29,6 +30,17 @@ from claude_agent_sdk.types import (
     ToolResultBlock,
     ToolUseBlock,
 )
+from dotenv import load_dotenv
+from langsmith.integrations.claude_agent_sdk import configure_claude_agent_sdk
+
+load_dotenv()
+os.environ["LANGSMITH_PROJECT"] = "Claude Agent SDK demo"
+
+# Instrument ClaudeSDKClient for LangSmith tracing. Must access via
+# module attribute (not a pre-bound local name) so the monkey-patched
+# class is used when Chainlit loads this module.
+configure_claude_agent_sdk()
+ClaudeSDKClient = claude_agent_sdk.ClaudeSDKClient
 
 try:
     # pytest runs from repo root — src is a package
@@ -56,21 +68,25 @@ except ModuleNotFoundError:
 # ---------------------------------------------------------------------------
 
 _auth_config = validate_auth_env()
+_auth_enabled = _auth_config is not None
 set_oauth_env_vars(_auth_config)
 
 # ---------------------------------------------------------------------------
 # Path to MCP configuration (single source of truth)
 # ---------------------------------------------------------------------------
 
-MCP_JSON_PATH: Path = Path(__file__).parent.parent / ".mcp.json"
+MCP_JSON_PATH: Path = Path(__file__).parent / ".mcp.json"
+
+# Chainlit requires .files/ for cl.File serving; ensure it exists
+Path(__file__).parent.parent.joinpath(".files").mkdir(exist_ok=True)
 
 # ---------------------------------------------------------------------------
 # Skills to load into the system prompt (folder names under .claude/skills/)
 # ---------------------------------------------------------------------------
 
 SKILLS: list[str] = [
-    "company_data",
-    "country_info",
+    "company-info",
+    "country-info",
     "pdf",
     "pptx",
     "docx",
@@ -84,7 +100,7 @@ SKILLS: list[str] = [
 ERROR_SERVICE_UNAVAILABLE = (
     "[chatbot] The AI service is currently unavailable. Please try again."
 )
-QUERY_TIMEOUT = 900  # 15 minutes — company_data workflow can be very long
+QUERY_TIMEOUT = 900  # 15 minutes — company-info workflow can be very long
 ERROR_TIMEOUT = (
     f"[chatbot] The request timed out after {QUERY_TIMEOUT} seconds."
     " Please try again."
@@ -251,17 +267,19 @@ def _detect_file_paths_in_text(text: str) -> list[str]:
 # ---------------------------------------------------------------------------
 
 
-@cl.oauth_callback
-def oauth_callback(
-    provider_id: str,
-    token: str,
-    raw_user_data: dict,
-    default_user: cl.User,
-) -> cl.User | None:
-    """Accept all authenticated Azure AD users (FR-003)."""
-    if provider_id == "azure-ad":
-        return default_user
-    return None
+if _auth_enabled:
+
+    @cl.oauth_callback
+    def oauth_callback(
+        provider_id: str,
+        token: str,
+        raw_user_data: dict,
+        default_user: cl.User,
+    ) -> cl.User | None:
+        """Accept all authenticated Azure AD users (FR-003)."""
+        if provider_id == "azure-ad":
+            return default_user
+        return None
 
 
 # ---------------------------------------------------------------------------
@@ -278,8 +296,8 @@ async def on_chat_start() -> None:
     """
     try:
         options = ClaudeAgentOptions(
-            # model="claude-sonnet-4-6",
-            model="claude-haiku-4-5",
+            model="claude-sonnet-4-6",
+            # model="claude-haiku-4-5",
             system_prompt=build_full_system_prompt(SKILLS),
             mcp_servers=load_mcp_servers(MCP_JSON_PATH),
             allowed_tools=ALLOWED_TOOLS,
@@ -680,6 +698,27 @@ async def on_message(message: cl.Message) -> None:
                     elif subtype == "error_during_execution":
                         logging.error(
                             "Agent execution error",
+                        )
+
+                    # Log token usage
+                    usage = getattr(sdk_msg, "usage", None)
+                    cost = getattr(sdk_msg, "total_cost_usd", None)
+                    dur = getattr(sdk_msg, "duration_ms", None)
+                    turns = getattr(sdk_msg, "num_turns", None)
+                    if usage:
+                        logging.info(
+                            "[TOKENS] %s cost=$%.4f duration=%dms turns=%d",
+                            usage,
+                            cost or 0,
+                            dur or 0,
+                            turns or 0,
+                        )
+                        print(
+                            f"[APP TOKENS] {usage} "
+                            f"cost=${cost or 0:.4f} "
+                            f"duration={dur or 0}ms "
+                            f"turns={turns or 0}",
+                            flush=True,
                         )
 
                     # Fallback: if no text was streamed,

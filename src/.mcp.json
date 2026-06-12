@@ -1,0 +1,19 @@
+{
+  "mcpServers": {
+    "math": {
+      "command": "python3",
+      "args": [
+        "mcp_servers/math_server_local.py"
+      ]
+    },    
+    "io.github.upstash/context7": {
+      "type": "stdio",
+      "command": "npx",
+      "args": [
+        "@upstash/context7-mcp@1.0.31"
+      ],
+      "gallery": "https://api.mcp.github.com",
+      "version": "1.0.31"
+    }  
+  }
+}

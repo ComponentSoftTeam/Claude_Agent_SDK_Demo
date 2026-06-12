@@ -1,7 +1,6 @@
 """Entra ID environment variable validation and OAuth mapping (004-entra-auth)."""
 
 import os
-import sys
 
 from pydantic import BaseModel
 
@@ -21,11 +20,11 @@ class AuthConfig(BaseModel):
     client_secret: str
 
 
-def validate_auth_env() -> AuthConfig:
+def validate_auth_env() -> AuthConfig | None:
     """Read and validate AUTH_MICROSOFT_ENTRA_ID_* env vars.
 
-    Returns AuthConfig on success.
-    Calls sys.exit() with a message naming missing/empty vars on failure.
+    Returns AuthConfig on success, or None if any vars are missing
+    (auth will be disabled — Chainlit runs without OAuth).
     """
     missing: list[str] = []
     for var in _REQUIRED_VARS:
@@ -34,7 +33,8 @@ def validate_auth_env() -> AuthConfig:
             missing.append(var)
 
     if missing:
-        sys.exit(f"Missing or empty auth env vars: {', '.join(missing)}")
+        print(f"[auth] Auth disabled — missing env vars: {', '.join(missing)}")
+        return None
 
     return AuthConfig(
         tenant_id=os.environ[_ENV_TENANT].strip(),
@@ -43,8 +43,14 @@ def validate_auth_env() -> AuthConfig:
     )
 
 
-def set_oauth_env_vars(config: AuthConfig) -> None:
-    """Map AuthConfig to Chainlit's OAUTH_AZURE_AD_* env vars."""
+def set_oauth_env_vars(config: AuthConfig | None) -> None:
+    """Map AuthConfig to Chainlit's OAUTH_AZURE_AD_* env vars.
+
+    If config is None (auth disabled), no env vars are set and Chainlit
+    runs without OAuth — useful for local development and testing.
+    """
+    if config is None:
+        return
     os.environ["OAUTH_AZURE_AD_CLIENT_ID"] = config.client_id
     os.environ["OAUTH_AZURE_AD_CLIENT_SECRET"] = config.client_secret
     os.environ["OAUTH_AZURE_AD_TENANT_ID"] = config.tenant_id
